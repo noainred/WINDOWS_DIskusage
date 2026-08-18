@@ -1,0 +1,189 @@
+<Window x:Class="DiskUsage.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DiskUsage.App.ViewModels"
+        Title="디스크 사용량 분석기" Height="780" Width="1200"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True">
+
+  <Window.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding ScanCommand}" />
+    <KeyBinding Key="Escape" Command="{Binding CancelCommand}" />
+  </Window.InputBindings>
+
+  <Grid Margin="10">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- 경로 및 실행 -->
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock Grid.Column="0" Text="대상 경로" Style="{StaticResource Caption}" />
+      <ComboBox Grid.Column="1" Margin="0,0,6,0" IsEditable="True"
+                ItemsSource="{Binding Drives}"
+                Text="{Binding SelectedPath, UpdateSourceTrigger=PropertyChanged}"
+                IsEnabled="{Binding IsNotScanning}" />
+      <Button Grid.Column="2" Content="찾아보기..." Command="{Binding BrowseCommand}" />
+      <Button Grid.Column="3" Content="스캔 시작 (F5)" Command="{Binding ScanCommand}" MinWidth="120" />
+      <Button Grid.Column="4" Content="취소" Command="{Binding CancelCommand}" />
+      <Button Grid.Column="5" Content="CSV 내보내기" Command="{Binding ExportCsvCommand}" MinWidth="110" />
+    </Grid>
+
+    <!-- 옵션 -->
+    <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+      <TextBlock Text="스레드 수" Style="{StaticResource Caption}" />
+      <TextBox Width="56" Margin="0,0,16,0" VerticalContentAlignment="Center"
+               Text="{Binding ThreadCount, UpdateSourceTrigger=LostFocus}"
+               IsEnabled="{Binding IsNotScanning}" />
+      <CheckBox Content="디스크 점유 크기(클러스터 올림)" Margin="0,0,16,0" VerticalAlignment="Center"
+                IsChecked="{Binding UseAllocationSize}" IsEnabled="{Binding IsNotScanning}" />
+      <CheckBox Content="숨김/시스템 포함" Margin="0,0,16,0" VerticalAlignment="Center"
+                IsChecked="{Binding IncludeHiddenAndSystem}" IsEnabled="{Binding IsNotScanning}" />
+      <CheckBox Content="정션/심볼릭 링크 따라가기" Margin="0,0,16,0" VerticalAlignment="Center"
+                IsChecked="{Binding FollowReparsePoints}" IsEnabled="{Binding IsNotScanning}" />
+      <Button Content="{Binding ElevationText}" Command="{Binding RestartAsAdminCommand}" MinWidth="150" />
+    </WrapPanel>
+
+    <!-- 진행 상황 -->
+    <StackPanel Grid.Row="2" Margin="0,10,0,0">
+      <ProgressBar Height="8" IsIndeterminate="{Binding IsScanning}" />
+      <TextBlock Margin="0,6,0,0" Text="{Binding ProgressText}" />
+      <TextBlock Margin="0,2,0,0" Foreground="#666" TextTrimming="CharacterEllipsis"
+                 Text="{Binding CurrentPathText}" />
+      <TextBlock Margin="0,6,0,0" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding SummaryText}" />
+    </StackPanel>
+
+    <TabControl Grid.Row="3" Margin="0,10,0,0">
+
+      <TabItem Header="폴더 트리">
+        <TreeView x:Name="FolderTree"
+                  ItemsSource="{Binding RootNodes}"
+                  PreviewMouseRightButtonDown="OnTreeViewPreviewMouseRightButtonDown"
+                  VirtualizingStackPanel.IsVirtualizing="True"
+                  VirtualizingStackPanel.VirtualizationMode="Recycling"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto">
+          <TreeView.ItemContainerStyle>
+            <Style TargetType="TreeViewItem">
+              <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            </Style>
+          </TreeView.ItemContainerStyle>
+          <TreeView.ContextMenu>
+            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="탐색기에서 열기"
+                        Command="{Binding OpenInExplorerCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+              <MenuItem Header="경로 복사"
+                        Command="{Binding CopyPathCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            </ContextMenu>
+          </TreeView.ContextMenu>
+          <TreeView.Resources>
+            <HierarchicalDataTemplate DataType="{x:Type vm:NodeViewModel}" ItemsSource="{Binding Children}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding SizeText}" Width="92" TextAlignment="Right" FontFamily="Consolas" />
+                <ProgressBar Width="90" Height="10" Margin="8,0" Minimum="0" Maximum="100"
+                             Value="{Binding Percent, Mode=OneWay}" />
+                <TextBlock Text="{Binding PercentText}" Width="52" TextAlignment="Right" Foreground="#555" />
+                <TextBlock Text="{Binding Name}" Margin="12,0,0,0" />
+                <TextBlock Text="{Binding Note}" Margin="8,0,0,0" Foreground="#C0504D" />
+                <TextBlock Margin="12,0,0,0" Foreground="#888">
+                  <Run Text="파일 " /><Run Text="{Binding FileCountText, Mode=OneWay}" /><Run Text="개" />
+                </TextBlock>
+              </StackPanel>
+            </HierarchicalDataTemplate>
+          </TreeView.Resources>
+        </TreeView>
+      </TabItem>
+
+      <TabItem Header="큰 폴더 순위">
+        <ListView ItemsSource="{Binding TopFolders}"
+                  PreviewMouseRightButtonDown="OnListViewPreviewMouseRightButtonDown"
+                  MouseDoubleClick="OnListViewMouseDoubleClick">
+          <ListView.ContextMenu>
+            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="탐색기에서 열기"
+                        Command="{Binding OpenInExplorerCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+              <MenuItem Header="경로 복사"
+                        Command="{Binding CopyPathCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            </ContextMenu>
+          </ListView.ContextMenu>
+          <ListView.View>
+            <GridView>
+              <GridViewColumn Header="#" Width="46" DisplayMemberBinding="{Binding Rank}" />
+              <GridViewColumn Header="크기" Width="110" DisplayMemberBinding="{Binding SizeText}" />
+              <GridViewColumn Header="비율" Width="80" DisplayMemberBinding="{Binding PercentText}" />
+              <GridViewColumn Header="파일 수" Width="100" DisplayMemberBinding="{Binding FileCountText}" />
+              <GridViewColumn Header="경로" Width="720" DisplayMemberBinding="{Binding FullPath}" />
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </TabItem>
+
+      <TabItem Header="큰 파일 순위">
+        <ListView ItemsSource="{Binding TopFiles}"
+                  PreviewMouseRightButtonDown="OnListViewPreviewMouseRightButtonDown"
+                  MouseDoubleClick="OnListViewMouseDoubleClick">
+          <ListView.ContextMenu>
+            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="탐색기에서 열기"
+                        Command="{Binding OpenInExplorerCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+              <MenuItem Header="경로 복사"
+                        Command="{Binding CopyPathCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            </ContextMenu>
+          </ListView.ContextMenu>
+          <ListView.View>
+            <GridView>
+              <GridViewColumn Header="#" Width="46" DisplayMemberBinding="{Binding Rank}" />
+              <GridViewColumn Header="크기" Width="110" DisplayMemberBinding="{Binding SizeText}" />
+              <GridViewColumn Header="경로" Width="900" DisplayMemberBinding="{Binding FullPath}" />
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </TabItem>
+
+      <TabItem Header="읽지 못한 경로">
+        <ListView ItemsSource="{Binding Errors}"
+                  PreviewMouseRightButtonDown="OnListViewPreviewMouseRightButtonDown">
+          <ListView.ContextMenu>
+            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="경로 복사"
+                        Command="{Binding CopyPathCommand}"
+                        CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            </ContextMenu>
+          </ListView.ContextMenu>
+          <ListView.View>
+            <GridView>
+              <GridViewColumn Header="오류" Width="90" DisplayMemberBinding="{Binding ErrorCode}" />
+              <GridViewColumn Header="내용" Width="260" DisplayMemberBinding="{Binding Message}" />
+              <GridViewColumn Header="경로" Width="760" DisplayMemberBinding="{Binding FullPath}" />
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </TabItem>
+
+    </TabControl>
+
+    <StatusBar Grid.Row="4" Margin="0,8,0,0">
+      <StatusBarItem>
+        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
+      </StatusBarItem>
+    </StatusBar>
+  </Grid>
+</Window>

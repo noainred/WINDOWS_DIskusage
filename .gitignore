@@ -1,0 +1,24 @@
+# .NET 빌드 산출물
+bin/
+obj/
+publish/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userprefs
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.sln.docstates
+
+# 테스트 결과
+TestResults/
+*.trx
+*.coverage
+
+# 기타
+*.log
+*.csv
