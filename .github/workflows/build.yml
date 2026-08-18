@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +24,16 @@ jobs:
       - name: Build
         run: dotnet build DiskUsage.sln -c Release --no-restore
 
-      - name: Test
-        run: dotnet test tests/DiskUsage.Tests/DiskUsage.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
-
       - name: CLI smoke test
+        timeout-minutes: 3
         run: dotnet run --project src/DiskUsage.Cli -c Release --no-build -- "$env:WINDIR\System32\drivers" --depth 1 --top 5
+
+      - name: Test
+        timeout-minutes: 8
+        run: >
+          dotnet test tests/DiskUsage.Tests/DiskUsage.Tests.csproj -c Release --no-build
+          --logger "console;verbosity=normal"
+          --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
 
       - name: Publish
         run: |
