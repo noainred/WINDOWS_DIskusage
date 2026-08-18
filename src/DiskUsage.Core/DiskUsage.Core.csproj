@@ -10,4 +10,9 @@
     <RootNamespace>DiskUsage.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 네이티브 구조체 레이아웃을 테스트에서 검증하기 위해 공개한다. -->
+    <InternalsVisibleTo Include="DiskUsage.Tests" />
+  </ItemGroup>
+
 </Project>

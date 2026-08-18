@@ -184,6 +184,38 @@ public class DiskScannerTests
         Assert.StartsWith("Path,", lines[0], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Scan_FinishesInsteadOfLoopingForever()
+    {
+        using var temp = new TempDirectory();
+        for (int i = 0; i < 8; i++)
+        {
+            temp.CreateFile(Path.Combine("level" + i, "sub", "file.bin"), 128);
+        }
+
+        var scanner = new DiskScanner(new ScanOptions { ThreadCount = 8 });
+
+        // "." / ".." 를 자식으로 착각하면 스캔이 끝나지 않으므로 반드시 시간 제한을 둔다.
+        ScanResult result = await scanner.ScanAsync(temp.Path).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(8 * 128, result.TotalSize);
+        Assert.Equal(8, result.FileCount);
+        Assert.Equal(17, result.DirectoryCount);
+    }
+
+    [Fact]
+    public void Scan_StopsAtMaxDepth()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile(Path.Combine("a", "b", "c", "deep.bin"), 100);
+
+        var scanner = new DiskScanner(new ScanOptions { ThreadCount = 2, MaxDepth = 2 });
+        ScanResult result = scanner.Scan(temp.Path);
+
+        // 루트(0) -> a(1) -> b(2) 까지만 내려가므로 c 안의 파일은 집계되지 않는다.
+        Assert.Equal(0, result.TotalSize);
+    }
+
     private static DirectoryNode FindChild(DirectoryNode parent, string name)
     {
         foreach (DirectoryNode child in parent.Children)

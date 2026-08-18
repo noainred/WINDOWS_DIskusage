@@ -30,13 +30,22 @@ internal static class NativeMethods
 
     internal static readonly IntPtr InvalidHandleValue = new(-1);
 
+    /// <summary>
+    /// WIN32_FIND_DATAW 와 바이트 단위로 같은 레이아웃이어야 한다.
+    /// FILETIME 은 DWORD 두 개(4바이트 정렬)이므로 long 으로 선언하면
+    /// x64에서 8바이트 정렬 패딩이 끼어 이후 필드가 전부 밀린다.
+    /// 그래서 모든 필드를 uint 로 두어 네이티브 구조체(총 592바이트)와 정확히 맞춘다.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     internal unsafe struct Win32FindData
     {
         public uint dwFileAttributes;
-        public long ftCreationTime;
-        public long ftLastAccessTime;
-        public long ftLastWriteTime;
+        public uint ftCreationTimeLow;
+        public uint ftCreationTimeHigh;
+        public uint ftLastAccessTimeLow;
+        public uint ftLastAccessTimeHigh;
+        public uint ftLastWriteTimeLow;
+        public uint ftLastWriteTimeHigh;
         public uint nFileSizeHigh;
         public uint nFileSizeLow;
         public uint dwReserved0;

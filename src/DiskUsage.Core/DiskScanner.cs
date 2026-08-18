@@ -217,6 +217,11 @@ public sealed class DiskScanner
                         child.IsReparsePoint = true;
                         child._children = Array.Empty<DirectoryNode>();
                     }
+                    else if (child.Depth >= _options.MaxDepth)
+                    {
+                        // 안전 장치: 비정상적으로 깊은 경로는 더 내려가지 않는다.
+                        child._children = Array.Empty<DirectoryNode>();
+                    }
                     else
                     {
                         (queueable ??= new List<DirectoryNode>()).Add(child);

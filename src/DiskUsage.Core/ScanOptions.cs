@@ -30,6 +30,12 @@ public sealed class ScanOptions
         set => _topFileCount = Math.Clamp(value, 0, 10000);
     }
 
+    /// <summary>
+    /// 안전 장치. 이 깊이를 넘는 하위 폴더는 더 내려가지 않는다.
+    /// 실제 Windows 경로가 이만큼 깊어질 일은 없고, 예기치 못한 순환이 생겨도 스캔이 끝나도록 보장한다.
+    /// </summary>
+    public int MaxDepth { get; set; } = 512;
+
     /// <summary>진행률 보고 주기(밀리초).</summary>
     public int ProgressIntervalMs { get; set; } = 200;
 
