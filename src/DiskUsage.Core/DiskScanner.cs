@@ -201,18 +201,14 @@ public sealed class DiskScanner
 
                 if ((attributes & NativeMethods.FileAttributeDirectory) != 0)
                 {
-                    string name;
-                    fixed (char* namePtr = data.cFileName)
+                    // data 는 스택의 지역 변수라 이미 고정되어 있어 fixed 문 없이 포인터를 얻을 수 있다.
+                    char* namePtr = data.cFileName;
+                    if (IsDotEntry(namePtr))
                     {
-                        if (IsDotEntry(namePtr))
-                        {
-                            continue;
-                        }
-
-                        name = new string(namePtr);
+                        continue;
                     }
 
-                    var child = new DirectoryNode(name, node);
+                    var child = new DirectoryNode(new string(namePtr), node);
                     (children ??= new List<DirectoryNode>()).Add(child);
 
                     if (isReparsePoint && !_options.FollowReparsePoints)
@@ -245,10 +241,8 @@ public sealed class DiskScanner
 
                 if (collector.WouldAccept(size))
                 {
-                    fixed (char* namePtr = data.cFileName)
-                    {
-                        collector.Add(node, new string(namePtr), size);
-                    }
+                    // 상위 목록에 들어갈 후보일 때만 이름 문자열을 만든다.
+                    collector.Add(node, new string(data.cFileName), size);
                 }
             }
             while (!cancellationToken.IsCancellationRequested && NativeMethods.FindNextFile(handle, out data));
