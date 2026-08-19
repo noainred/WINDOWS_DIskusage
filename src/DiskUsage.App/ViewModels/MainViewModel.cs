@@ -12,8 +12,12 @@ public sealed class MainViewModel : ViewModelBase
 {
     private const int TopFolderCount = 200;
 
+    /// <summary>탭 순서(XAML)와 맞춘다. "파이 차트로 보기" 에서 탭을 전환할 때 쓴다.</summary>
+    private const int ChartTabIndex = 1;
+
     private CancellationTokenSource? _cancellation;
     private ScanResult? _result;
+    private DirectoryNode? _chartNode;
 
     private string _selectedPath = @"C:\";
     private int _threadCount = ScanOptions.DefaultThreadCount;
@@ -25,6 +29,16 @@ public sealed class MainViewModel : ViewModelBase
     private string _progressText = string.Empty;
     private string _currentPathText = string.Empty;
     private string _summaryText = string.Empty;
+    private int _selectedTabIndex;
+    private int _chartSliceCount = PieSliceBuilder.DefaultMaxSlices;
+    private PieSliceViewModel? _selectedSlice;
+    private PieSliceViewModel? _selectedFileTypeSlice;
+    private string _chartCenterTitle = string.Empty;
+    private string _chartCenterSubtitle = string.Empty;
+    private string _chartHintText = "스캔을 실행하면 폴더 구성이 파이 차트로 표시됩니다.";
+    private string _fileTypeCenterTitle = "파일 형식";
+    private string _fileTypeCenterSubtitle = string.Empty;
+    private string _fileTypeHintText = "스캔을 실행하면 확장자별 사용량이 표시됩니다.";
 
     public MainViewModel()
     {
@@ -41,6 +55,10 @@ public sealed class MainViewModel : ViewModelBase
         OpenInExplorerCommand = new RelayCommand(OpenInExplorer);
         CopyPathCommand = new RelayCommand(CopyPath);
         RestartAsAdminCommand = new RelayCommand(_ => RestartAsAdmin(), _ => !IsElevated);
+        ChartNavigateCommand = new RelayCommand(ChartNavigate);
+        ChartUpCommand = new RelayCommand(_ => ChartUp(), _ => _chartNode?.Parent is not null);
+        ChartHomeCommand = new RelayCommand(_ => ShowInChart(_result?.Root), _ => _result is not null);
+        ShowInChartCommand = new RelayCommand(parameter => ShowInChart(GetNode(parameter)));
     }
 
     public ObservableCollection<string> Drives { get; }
@@ -52,6 +70,17 @@ public sealed class MainViewModel : ViewModelBase
     public ObservableCollection<FileRowViewModel> TopFiles { get; } = new();
 
     public ObservableCollection<ErrorRowViewModel> Errors { get; } = new();
+
+    /// <summary>현재 보고 있는 폴더의 구성(파이 차트 + 범례).</summary>
+    public ObservableCollection<PieSliceViewModel> ChartSlices { get; } = new();
+
+    /// <summary>파이 차트 위쪽의 경로 이동 단추들.</summary>
+    public ObservableCollection<ChartCrumbViewModel> ChartCrumbs { get; } = new();
+
+    /// <summary>확장자별 사용량(파이 차트 + 범례).</summary>
+    public ObservableCollection<PieSliceViewModel> FileTypeSlices { get; } = new();
+
+    public IReadOnlyList<int> SliceCountOptions { get; } = new[] { 6, 8, 10, 12, 16, 20, 24 };
 
     public RelayCommand ScanCommand { get; }
 
@@ -66,6 +95,14 @@ public sealed class MainViewModel : ViewModelBase
     public RelayCommand CopyPathCommand { get; }
 
     public RelayCommand RestartAsAdminCommand { get; }
+
+    public RelayCommand ChartNavigateCommand { get; }
+
+    public RelayCommand ChartUpCommand { get; }
+
+    public RelayCommand ChartHomeCommand { get; }
+
+    public RelayCommand ShowInChartCommand { get; }
 
     public static bool IsElevated
     {
@@ -157,6 +194,193 @@ public sealed class MainViewModel : ViewModelBase
         private set => SetProperty(ref _summaryText, value);
     }
 
+    public int SelectedTabIndex
+    {
+        get => _selectedTabIndex;
+        set => SetProperty(ref _selectedTabIndex, value);
+    }
+
+    /// <summary>파이 차트에 따로 표시할 조각 수. 나머지는 "기타"로 묶인다.</summary>
+    public int ChartSliceCount
+    {
+        get => _chartSliceCount;
+        set
+        {
+            if (SetProperty(ref _chartSliceCount, Math.Clamp(value, PieSliceBuilder.MinSlices, PieSliceBuilder.MaxSlices)))
+            {
+                RebuildChart();
+                RebuildFileTypeChart();
+            }
+        }
+    }
+
+    public PieSliceViewModel? SelectedSlice
+    {
+        get => _selectedSlice;
+        set => SetProperty(ref _selectedSlice, value);
+    }
+
+    public PieSliceViewModel? SelectedFileTypeSlice
+    {
+        get => _selectedFileTypeSlice;
+        set => SetProperty(ref _selectedFileTypeSlice, value);
+    }
+
+    public string ChartCenterTitle
+    {
+        get => _chartCenterTitle;
+        private set => SetProperty(ref _chartCenterTitle, value);
+    }
+
+    public string ChartCenterSubtitle
+    {
+        get => _chartCenterSubtitle;
+        private set => SetProperty(ref _chartCenterSubtitle, value);
+    }
+
+    public string ChartHintText
+    {
+        get => _chartHintText;
+        private set => SetProperty(ref _chartHintText, value);
+    }
+
+    public string FileTypeCenterTitle
+    {
+        get => _fileTypeCenterTitle;
+        private set => SetProperty(ref _fileTypeCenterTitle, value);
+    }
+
+    public string FileTypeCenterSubtitle
+    {
+        get => _fileTypeCenterSubtitle;
+        private set => SetProperty(ref _fileTypeCenterSubtitle, value);
+    }
+
+    public string FileTypeHintText
+    {
+        get => _fileTypeHintText;
+        private set => SetProperty(ref _fileTypeHintText, value);
+    }
+
+    /// <summary>파이 차트에서 조각(또는 범례 행)을 눌렀을 때 그 폴더 안으로 들어간다.</summary>
+    public void DrillInto(object? item)
+    {
+        if (item is PieSliceViewModel { CanDrillDown: true, Node: { } node })
+        {
+            ShowInChart(node);
+        }
+    }
+
+    /// <summary>지정한 폴더를 파이 차트 화면에 띄우고 그 탭으로 전환한다.</summary>
+    public void ShowInChart(DirectoryNode? node) => SetChartNode(node, switchTab: true);
+
+    private void SetChartNode(DirectoryNode? node, bool switchTab)
+    {
+        if (node is null)
+        {
+            return;
+        }
+
+        _chartNode = node;
+        if (switchTab)
+        {
+            SelectedTabIndex = ChartTabIndex;
+        }
+
+        RebuildChart();
+    }
+
+    private void ChartNavigate(object? parameter)
+    {
+        switch (parameter)
+        {
+            case ChartCrumbViewModel crumb:
+                ShowInChart(crumb.Node);
+                break;
+            case PieSliceViewModel slice:
+                DrillInto(slice);
+                break;
+            case DirectoryNode node:
+                ShowInChart(node);
+                break;
+        }
+    }
+
+    private void ChartUp()
+    {
+        if (_chartNode?.Parent is { } parent)
+        {
+            ShowInChart(parent);
+        }
+    }
+
+    private void RebuildChart()
+    {
+        ChartSlices.Clear();
+        ChartCrumbs.Clear();
+        SelectedSlice = null;
+
+        DirectoryNode? node = _chartNode;
+        ChartUpCommand.RaiseCanExecuteChanged();
+        ChartHomeCommand.RaiseCanExecuteChanged();
+
+        if (node is null)
+        {
+            ChartCenterTitle = string.Empty;
+            ChartCenterSubtitle = string.Empty;
+            ChartHintText = "스캔을 실행하면 폴더 구성이 파이 차트로 표시됩니다.";
+            return;
+        }
+
+        var crumbs = new List<ChartCrumbViewModel>();
+        for (DirectoryNode? current = node; current is not null; current = current.Parent)
+        {
+            crumbs.Add(new ChartCrumbViewModel(current, ReferenceEquals(current, node)));
+        }
+
+        crumbs.Reverse();
+        foreach (ChartCrumbViewModel crumb in crumbs)
+        {
+            ChartCrumbs.Add(crumb);
+        }
+
+        int colorIndex = 0;
+        foreach (PieSlice slice in PieSliceBuilder.BuildFolderSlices(node, ChartSliceCount))
+        {
+            ChartSlices.Add(new PieSliceViewModel(slice, colorIndex++));
+        }
+
+        ChartCenterTitle = node.Name;
+        ChartCenterSubtitle = SizeFormatter.Format(node.TotalSize);
+        ChartHintText = ChartSlices.Count == 0
+            ? node.AccessDenied
+                ? "이 폴더는 권한이 없어 내용을 읽지 못했습니다."
+                : "이 폴더에는 표시할 하위 항목이 없습니다."
+            : $"{node.FullPath}  ·  하위 폴더 {SizeFormatter.FormatCount(node.TotalDirectoryCount)}개  ·  " +
+              $"파일 {SizeFormatter.FormatCount(node.TotalFileCount)}개  ·  조각을 클릭하면 그 폴더로 들어갑니다.";
+    }
+
+    private void RebuildFileTypeChart()
+    {
+        FileTypeSlices.Clear();
+        SelectedFileTypeSlice = null;
+
+        IReadOnlyList<ExtensionStat> stats = _result?.ExtensionStats ?? Array.Empty<ExtensionStat>();
+        int colorIndex = 0;
+        long total = 0;
+        foreach (PieSlice slice in PieSliceBuilder.BuildFileTypeSlices(stats, ChartSliceCount))
+        {
+            FileTypeSlices.Add(new PieSliceViewModel(slice, colorIndex++));
+            total += slice.Size;
+        }
+
+        FileTypeCenterTitle = "파일 형식";
+        FileTypeCenterSubtitle = FileTypeSlices.Count == 0 ? string.Empty : SizeFormatter.Format(total);
+        FileTypeHintText = FileTypeSlices.Count == 0
+            ? "스캔을 실행하면 확장자별 사용량이 표시됩니다."
+            : $"확장자 {SizeFormatter.FormatCount(stats.Count)}종  ·  스캔 전체 기준입니다.";
+    }
+
     private async Task ScanAsync()
     {
         if (IsScanning)
@@ -191,6 +415,9 @@ public sealed class MainViewModel : ViewModelBase
         TopFiles.Clear();
         Errors.Clear();
         _result = null;
+        _chartNode = null;
+        RebuildChart();
+        RebuildFileTypeChart();
         SummaryText = string.Empty;
 
         _cancellation = new CancellationTokenSource();
@@ -254,6 +481,10 @@ public sealed class MainViewModel : ViewModelBase
         {
             Errors.Add(new ErrorRowViewModel(error));
         }
+
+        // 파이 차트는 루트에서 시작하고, 탭은 사용자가 보던 자리를 그대로 둔다.
+        SetChartNode(result.Root, switchTab: false);
+        RebuildFileTypeChart();
 
         double seconds = result.Duration.TotalSeconds;
         SummaryText =
@@ -412,7 +643,19 @@ public sealed class MainViewModel : ViewModelBase
         FolderRowViewModel folder => folder.FullPath,
         FileRowViewModel file => file.FullPath,
         ErrorRowViewModel error => error.FullPath,
+        PieSliceViewModel slice => slice.FullPath,
+        ChartCrumbViewModel crumb => crumb.Node.FullPath,
         string text => text,
+        _ => null,
+    };
+
+    private static DirectoryNode? GetNode(object? parameter) => parameter switch
+    {
+        NodeViewModel node => node.Node,
+        FolderRowViewModel folder => folder.Node,
+        PieSliceViewModel slice => slice.Node,
+        ChartCrumbViewModel crumb => crumb.Node,
+        DirectoryNode node => node,
         _ => null,
     };
 
