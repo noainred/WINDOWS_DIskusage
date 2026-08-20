@@ -1,15 +1,20 @@
 name: release
 
-# 태그를 밀면 windows-latest 러너에서 실행 파일을 만들어 릴리스에 올린다.
-#   git tag v1.0.0 && git push origin v1.0.0
+# 실행 파일은 WPF라 Windows에서만 빌드된다. windows-latest 러너에서 만들어 릴리스에 올린다.
+#
+# 새 버전을 내려면 VERSION 파일의 버전을 올려서 푸시하면 된다.
+# 태그(v1.0.0)는 릴리스를 만들 때 함께 생성된다.
 on:
   push:
-    tags: ["v*"]
+    branches: ["**"]
+    paths:
+      - VERSION
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       tag:
-        description: "릴리스 태그 (예: v1.0.0)"
-        required: true
+        description: "릴리스 태그 (예: v1.0.0). 비우면 VERSION 파일을 쓴다."
+        required: false
 
 permissions:
   contents: write
@@ -29,11 +34,18 @@ jobs:
       - name: 태그 결정
         id: meta
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/*') {
-            $tag = $env:GITHUB_REF_NAME
+          $tag = if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $env:GITHUB_REF_NAME
+          } elseif ('${{ inputs.tag }}') {
+            '${{ inputs.tag }}'
           } else {
-            $tag = '${{ inputs.tag }}'
+            'v' + ((Get-Content VERSION -Raw).Trim().TrimStart('v'))
           }
+
+          if (-not $tag) {
+            throw '릴리스 태그를 정할 수 없습니다. VERSION 파일을 확인하세요.'
+          }
+
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Host "release tag: $tag"
 

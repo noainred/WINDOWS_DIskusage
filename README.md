@@ -48,11 +48,13 @@
 압축을 풀고 `DiskUsageAnalyzer.exe` 를 더블클릭하면 됩니다. 두 압축 파일 모두 GUI와 CLI(`diskusage.exe`)를 함께 담고 있습니다.
 코드 서명 인증서가 없어 첫 실행 때 SmartScreen 경고가 뜰 수 있습니다. *추가 정보 → 실행* 을 누르세요.
 
-새 버전을 올리려면 태그를 밀면 됩니다(`.github/workflows/release.yml` 이 windows-latest 에서 빌드해 릴리스에 첨부합니다).
+새 버전을 올리려면 `VERSION` 파일의 버전만 올려서 푸시하면 됩니다.
+`.github/workflows/release.yml` 이 windows-latest 에서 빌드해 태그(`v1.0.1`)와 함께 릴리스에 첨부합니다.
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+'1.0.1' | Set-Content VERSION
+git commit -am "릴리스 v1.0.1"
+git push
 ```
 
 ## 직접 빌드하기
