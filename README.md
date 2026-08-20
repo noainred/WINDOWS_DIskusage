@@ -36,7 +36,26 @@
 차트는 외부 차트 라이브러리 없이 WPF `DrawingContext` 로 직접 그립니다(`src/DiskUsage.App/Controls/PieChart.cs`).
 조각마다 도형 개체를 만들지 않아 시각 트리가 늘어나지 않고, 마우스 위치는 각도·반지름 계산으로 바로 판정합니다.
 
-## 빌드
+## 실행 파일 받기
+
+빌드 없이 바로 쓰려면 [Releases](https://github.com/noainred/WINDOWS_DIskusage/releases) 에서 압축 파일을 받으세요.
+
+| 받을 파일 | 설명 |
+| --- | --- |
+| `...-win-x64-selfcontained.zip` | **권장.** .NET 런타임이 들어 있어 설치할 것이 없습니다(용량이 큽니다). |
+| `...-win-x64-framework.zip` | 용량이 작은 대신 [.NET 8 데스크톱 런타임](https://dotnet.microsoft.com/download/dotnet/8.0)이 필요합니다. |
+
+압축을 풀고 `DiskUsageAnalyzer.exe` 를 더블클릭하면 됩니다. 두 압축 파일 모두 GUI와 CLI(`diskusage.exe`)를 함께 담고 있습니다.
+코드 서명 인증서가 없어 첫 실행 때 SmartScreen 경고가 뜰 수 있습니다. *추가 정보 → 실행* 을 누르세요.
+
+새 버전을 올리려면 태그를 밀면 됩니다(`.github/workflows/release.yml` 이 windows-latest 에서 빌드해 릴리스에 첨부합니다).
+
+```powershell
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+## 직접 빌드하기
 
 .NET 8 SDK가 필요합니다. Windows에서:
 
