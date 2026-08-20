@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using DiskUsage.App.Controls;
 using DiskUsage.App.ViewModels;
 
 namespace DiskUsage.App;
@@ -64,6 +65,21 @@ public partial class MainWindow : Window
         if (sender is ListView { SelectedItem: { } selected })
         {
             _viewModel.OpenInExplorerCommand.Execute(selected);
+        }
+    }
+
+    /// <summary>파이 조각을 클릭하면 그 폴더 안으로 들어간다.</summary>
+    private void OnSliceClicked(object sender, PieChartSliceEventArgs e)
+    {
+        _viewModel.DrillInto(e.Item);
+    }
+
+    /// <summary>범례를 더블클릭해도 조각을 클릭한 것과 같게 동작한다.</summary>
+    private void OnLegendMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListView { SelectedItem: { } selected })
+        {
+            _viewModel.DrillInto(selected);
         }
     }
 }

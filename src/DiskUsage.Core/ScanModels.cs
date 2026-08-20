@@ -21,6 +21,9 @@ public sealed record ScanError(string Path, int ErrorCode, string Message);
 /// <summary>가장 큰 파일 목록 항목.</summary>
 public sealed record FileEntry(string Path, long Size);
 
+/// <summary>확장자(파일 형식) 하나의 합계.</summary>
+public sealed record ExtensionStat(string Extension, long Size, long Count);
+
 public sealed class ScanResult
 {
     public required DirectoryNode Root { get; init; }
@@ -33,6 +36,9 @@ public sealed class ScanResult
     public required IReadOnlyList<FileEntry> TopFiles { get; init; }
     public required IReadOnlyList<ScanError> Errors { get; init; }
     public required int ErrorCount { get; init; }
+
+    /// <summary>확장자별 합계(크기 내림차순). ScanOptions.CollectExtensionStats 가 꺼져 있으면 비어 있다.</summary>
+    public IReadOnlyList<ExtensionStat> ExtensionStats { get; init; } = Array.Empty<ExtensionStat>();
 
     public long TotalSize => Root.TotalSize;
 

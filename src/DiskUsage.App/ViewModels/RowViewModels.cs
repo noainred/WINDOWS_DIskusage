@@ -8,6 +8,7 @@ public sealed class FolderRowViewModel
     public FolderRowViewModel(int rank, DirectoryNode node, long rootSize)
     {
         Rank = rank;
+        Node = node;
         FullPath = node.FullPath;
         SizeText = SizeFormatter.Format(node.TotalSize);
         TotalSize = node.TotalSize;
@@ -17,6 +18,7 @@ public sealed class FolderRowViewModel
     }
 
     public int Rank { get; }
+    public DirectoryNode Node { get; }
     public string FullPath { get; }
     public string SizeText { get; }
     public long TotalSize { get; }

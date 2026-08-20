@@ -117,6 +117,39 @@ internal static class Program
                 Console.WriteLine($"{SizeFormatter.Format(file.Size),12}  {file.Path}");
             }
         }
+
+        PrintFileTypes(result, cli.Top);
+    }
+
+    /// <summary>GUI의 "파일 형식" 파이 차트와 같은 자료를 콘솔에서는 막대로 보여 준다.</summary>
+    private static void PrintFileTypes(ScanResult result, int top)
+    {
+        IReadOnlyList<PieSlice> slices = PieSliceBuilder.BuildFileTypeSlices(result.ExtensionStats, top);
+        if (slices.Count == 0)
+        {
+            return;
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("[파일 형식별 사용량]");
+        foreach (PieSlice slice in slices)
+        {
+            Console.WriteLine(string.Format(
+                CultureInfo.CurrentCulture,
+                "{0,12}  {1} {2,6:F1}%  {3} (파일 {4:N0}개)",
+                SizeFormatter.Format(slice.Size),
+                Bar(slice.Percent),
+                slice.Percent,
+                slice.Label,
+                slice.FileCount));
+        }
+    }
+
+    private static string Bar(double percent)
+    {
+        const int width = 20;
+        int filled = (int)Math.Round(Math.Clamp(percent, 0, 100) / 100 * width, MidpointRounding.AwayFromZero);
+        return new string('#', filled).PadRight(width, '.');
     }
 
     private static void PrintTree(DirectoryNode node, int maxDepth, int maxChildren)

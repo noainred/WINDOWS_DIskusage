@@ -60,13 +60,17 @@ public sealed class DiskScanner
 
         int threadCount = _options.ThreadCount;
         var collectors = new TopFileCollector[threadCount];
+        var extensions = new ExtensionAccumulator?[threadCount];
         var workers = new Thread[threadCount];
 
         for (int i = 0; i < threadCount; i++)
         {
             int index = i;
             collectors[index] = new TopFileCollector(_options.TopFileCount);
-            workers[index] = new Thread(() => WorkerLoop(collectors[index], cancellationToken))
+
+            // 워커마다 따로 누적해 두었다가 마지막에 합치므로 스캔 중에는 공유 상태가 없다.
+            extensions[index] = _options.CollectExtensionStats ? new ExtensionAccumulator() : null;
+            workers[index] = new Thread(() => WorkerLoop(collectors[index], extensions[index], cancellationToken))
             {
                 IsBackground = true,
                 Name = $"DiskScan-{index}",
@@ -99,6 +103,9 @@ public sealed class DiskScanner
             FileCount = Interlocked.Read(ref _fileCount),
             ThreadCount = threadCount,
             TopFiles = TopFileCollector.Merge(collectors, _options.TopFileCount),
+            ExtensionStats = _options.CollectExtensionStats
+                ? ExtensionAccumulator.Merge(extensions)
+                : Array.Empty<ExtensionStat>(),
             Errors = _errors.ToArray(),
             ErrorCount = Volatile.Read(ref _errorCount),
         };
@@ -116,7 +123,7 @@ public sealed class DiskScanner
         _lastDirectory = null;
     }
 
-    private void WorkerLoop(TopFileCollector collector, CancellationToken cancellationToken)
+    private void WorkerLoop(TopFileCollector collector, ExtensionAccumulator? extensions, CancellationToken cancellationToken)
     {
         int idleSpins = 0;
 
@@ -127,7 +134,7 @@ public sealed class DiskScanner
                 idleSpins = 0;
                 try
                 {
-                    ProcessDirectory(node, collector, cancellationToken);
+                    ProcessDirectory(node, collector, extensions, cancellationToken);
                 }
                 finally
                 {
@@ -155,7 +162,11 @@ public sealed class DiskScanner
         }
     }
 
-    private unsafe void ProcessDirectory(DirectoryNode node, TopFileCollector collector, CancellationToken cancellationToken)
+    private unsafe void ProcessDirectory(
+        DirectoryNode node,
+        TopFileCollector collector,
+        ExtensionAccumulator? extensions,
+        CancellationToken cancellationToken)
     {
         string path = node.FullPath;
         IntPtr handle = NativeMethods.FindFirstFileEx(
@@ -243,6 +254,12 @@ public sealed class DiskScanner
 
                 ownSize += size;
                 ownFiles++;
+
+                if (extensions is not null)
+                {
+                    // 확장자는 열거 결과 버퍼에서 바로 읽는다(문자열은 처음 보는 확장자일 때만 만든다).
+                    extensions.AddFile(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(data.cFileName), size);
+                }
 
                 if (collector.WouldAccept(size))
                 {
